@@ -18,6 +18,18 @@ env:
   IMAGE: ghcr.io/sumukh2306/wisecow
 
 jobs:
+  test-scripts:
+    name: Test monitoring scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m unittest discover -s problem-statement-2/tests -v
+      - name: Run both scripts for real
+        run: |
+          # exit 1 only means a threshold was exceeded on the runner
+          python3 problem-statement-2/system_health.py || [ $? -eq 1 ]
+          python3 problem-statement-2/app_health.py https://github.com
+
   build:
     name: Build and push image
     runs-on: ubuntu-latest

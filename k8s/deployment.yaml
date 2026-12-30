@@ -31,10 +31,19 @@ spec:
       containers:
         - name: wisecow
           image: ghcr.io/sumukh2306/wisecow:latest
-          # no probes here: they would compete with real requests for the single
-          # connection, so the sidecar below is probed end to end instead
           ports:
             - containerPort: 4499
+          # Probed through the sidecar's queue (8080), so probes do not compete
+          # with real requests for the single connection. A hung app fails this
+          # and is the container that gets restarted.
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
           resources:
             requests:
               cpu: 10m
@@ -65,13 +74,10 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            httpGet:
-              path: /
+            tcpSocket:
               port: http
-            initialDelaySeconds: 10
+            initialDelaySeconds: 5
             periodSeconds: 30
-            timeoutSeconds: 5
-            failureThreshold: 5
           resources:
             requests:
               cpu: 10m

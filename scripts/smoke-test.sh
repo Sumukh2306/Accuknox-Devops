@@ -9,7 +9,7 @@ trap 'rm -f "$ca"' EXIT
 kubectl -n wisecow get secret wisecow-tls -o jsonpath='{.data.ca\.crt}' | base64 -d >"$ca"
 
 for attempt in {1..30}; do
-  # A cowsay balloon ends with a line of dashes above the cow
+  # (oo) are the cow's eyes, so this only matches real cowsay output
   if body=$(curl -fsS --max-time 10 --cacert "$ca" \
               --resolve "wisecow.local:${PORT}:127.0.0.1" \
               "https://wisecow.local:${PORT}/") && grep -q '(oo)' <<<"$body"; then

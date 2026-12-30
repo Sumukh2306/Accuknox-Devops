@@ -1,5 +1,8 @@
 # Wisecow on Kubernetes
 
+This repository holds two assignments: Wisecow on Kubernetes (below) and
+[Problem Statement 2: monitoring scripts](problem-statement-2/).
+
 [![CI/CD](https://github.com/Sumukh2306/Accuknox-Devops/actions/workflows/ci-cd.yaml/badge.svg)](https://github.com/Sumukh2306/Accuknox-Devops/actions/workflows/ci-cd.yaml)
 
 Containerisation and deployment of [Wisecow](https://github.com/nyrahul/wisecow),
