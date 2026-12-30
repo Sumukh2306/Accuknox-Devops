@@ -1,0 +1,6 @@
+*.key
+*.crt
+*.pem
+kubeconfig*
+response
+.DS_Store

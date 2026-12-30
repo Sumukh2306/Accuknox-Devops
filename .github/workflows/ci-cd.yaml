@@ -1,0 +1,115 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/sumukh2306/wisecow
+
+jobs:
+  build:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ env.IMAGE }}:sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=long
+            type=raw,value=latest,enable={{is_default_branch}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-test:
+    name: Deploy to a test cluster and verify TLS
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      K3D_VERSION: v5.9.0
+      K3D_SHA256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install k3d
+        run: |
+          curl -fsSLo k3d "https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}/k3d-linux-amd64"
+          echo "${K3D_SHA256}  k3d" | sha256sum -c
+          sudo install k3d /usr/local/bin/k3d
+          rm k3d
+      - name: Create cluster
+        run: k3d cluster create wisecow -p "8443:443@loadbalancer" --wait
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Load the image that was just pushed
+        env:
+          BUILT_IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          docker pull "$BUILT_IMAGE"
+          k3d image import -c wisecow "$BUILT_IMAGE"
+      - name: Deploy
+        run: ./scripts/deploy.sh "${{ needs.build.outputs.image }}"
+      - name: Smoke test over TLS
+        run: ./scripts/smoke-test.sh 8443
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n wisecow describe pods,certificates,ingress
+          kubectl -n wisecow logs -l app=wisecow --all-containers --tail=50
+
+  # Runs only once a real cluster is configured (see README)
+  deploy:
+    name: Deploy to the cluster
+    needs: [build, deploy-test]
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure kubectl
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          install -m 700 -d ~/.kube
+          (umask 077 && base64 -d <<<"$KUBE_CONFIG" > ~/.kube/config)
+      - name: Deploy
+        run: ./scripts/deploy.sh "${{ needs.build.outputs.image }}"

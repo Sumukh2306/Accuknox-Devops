@@ -1,0 +1,43 @@
+# A private CA, then a server certificate signed by it. cert-manager generates
+# and renews the keys inside the cluster, so none are stored in this repository.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wisecow-ca
+spec:
+  isCA: true
+  commonName: wisecow-ca
+  secretName: wisecow-ca
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: wisecow-ca
+spec:
+  ca:
+    secretName: wisecow-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: wisecow-tls
+spec:
+  secretName: wisecow-tls
+  dnsNames:
+    - wisecow.local
+  issuerRef:
+    name: wisecow-ca
+    kind: Issuer
